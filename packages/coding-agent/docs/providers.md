@@ -254,6 +254,7 @@ For full credential precedence (`--api-key` > `auth.json` > extension or `models
 | Fireworks | `FIREWORKS_API_KEY` | `fireworks` |
 | GitHub Copilot | `COPILOT_GITHUB_TOKEN` | `github-copilot` |
 | Google Gemini | `GEMINI_API_KEY` | `google` |
+| Google Decisions | Reuses the `google` API key or `GEMINI_API_KEY` | *(uses `google`)* |
 | Google Vertex AI | `GOOGLE_CLOUD_API_KEY` (or ADC / service account) | `google-vertex` |
 | Groq | `GROQ_API_KEY` | `groq` |
 | Hugging Face | `HF_TOKEN` | `huggingface` |
@@ -484,7 +485,7 @@ Classifiers, image models, and remote compactors never appear in `/model` and ne
 - **Gateway Jev:** Atomic also registers Jev classifiers on **OpenRouter** (`openrouter/~typesafe/jev-latest`, `typesafe/jev-1.13`, `typesafe/jev-1.14`, 262K with images), **Vercel AI Gateway** (`vercel-ai-gateway/typesafe-ai/jev`, `jev-1.13.0`, `jev-1.14.0`, 32K text only), and **OpenCode Zen** (`opencode/jev-1.13`, `jev-1.13-free`, 32K text only).
 - **Failures and fallback:** Classifier candidates are skipped when a schema is not a finite Choice. Missing credentials, size rejections, refusals, or malformed classifier output fall back to your chat model or next candidate (HTTP 401 indicates an invalid key, HTTP 422 a contract error, HTTP 429/529 rate limit or overload). See [Structured decision limits](/sdk/structured-decisions#provider-behavior-and-limits).
 
-For all built-in classifiers (including OpenAI Decisions, Cloudflare Clef, OpenRouter, Vercel AI Gateway, and local `llama.cpp`) and image models (`openai-images`, `openrouter`), see [Use classifier models](/models#use-classifier-models) and [Use image models](/models#use-image-models).
+For all built-in classifiers (including OpenAI Decisions, Google Decisions, Cloudflare Clef, OpenRouter, Vercel AI Gateway, and local `llama.cpp`) and image models (`openai-images`, `openrouter`), see [Use classifier models](/models#use-classifier-models) and [Use image models](/models#use-image-models).
 
 ### Morph compaction {#morph-compaction}
 
