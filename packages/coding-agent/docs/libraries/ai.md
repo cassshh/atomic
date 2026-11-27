@@ -24,7 +24,7 @@ The chat catalog includes only models that support tool calling (function callin
 - **DeepSeek**
 - **NVIDIA NIM**
 - **Anthropic** (`anthropic`: API key, bearer token, workload identity federation, or Claude Pro/Max OAuth; `anthropic-api` via `anthropicApiProvider()`: dedicated API-key-only provider so API billing stays separate from Claude Pro/Max OAuth)
-- **Google**
+- **Google** (`google`: Gemini API key; a separate `google-decisions` provider for the Gemini Decisions API shares that key)
 - **Vertex AI** (Gemini via Google Cloud Vertex AI)
 - **Mistral**
 - **Groq**
@@ -486,7 +486,7 @@ Built-in providers resolve these environment variables in Node.js (in browsers, 
 | TypeSafe | `TYPESAFE_API_KEY` |
 | DeepSeek | `DEEPSEEK_API_KEY` |
 | NVIDIA NIM | `NVIDIA_API_KEY` |
-| Google | `GEMINI_API_KEY` |
+| Google (plus `google-decisions`) | `GEMINI_API_KEY` |
 | Vertex AI | `GOOGLE_CLOUD_API_KEY` or `GOOGLE_CLOUD_PROJECT` (or `GCLOUD_PROJECT`) + `GOOGLE_CLOUD_LOCATION` + ADC |
 | Mistral | `MISTRAL_API_KEY` |
 | Groq | `GROQ_API_KEY` |
@@ -1012,6 +1012,7 @@ Classifier models consume structured JSON state and answer one or more typed que
 | `opencode` | `jev-1.13`, `jev-1.13-free` | `OPENCODE_API_KEY` |
 | `github-copilot` | `microsoft-decision-1` | `COPILOT_GITHUB_TOKEN` or GitHub Copilot OAuth |
 | `openai-decisions` | `gpt-6-luna` | Shared OpenAI API key (`openai-api`, `openai`, or `OPENAI_API_KEY`) |
+| `google-decisions` | `gemini-decision-1` | Shared Gemini API key (`google` or `GEMINI_API_KEY`) |
 
 ```typescript
 import { builtinModels } from '@bastani/atomic-ai/providers/all';

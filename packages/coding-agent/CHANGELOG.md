@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Added the Gemini Decision 1 classifier as `google-decisions/gemini-decision-1`, usable as a [`decisionModel`](docs/settings.md#decisionmodel) and from codemode. It has no `/login` entry and reuses the Gemini API key saved for `google`, then `GEMINI_API_KEY`.
+
 ## [0.10.15] - 2026-11-27
 
 This patch removes the remaining built-in compaction output caps, adds `~` home expansion to `shellPath`, and overhauls the documentation for clarity without reading source code.
