@@ -61,6 +61,14 @@ export function requiredNumber(label: string, value: unknown, field: string): nu
 /** Headers that carry the API key. Most classifier APIs take a bearer token. */
 export type ClassifierAuthHeaders = (apiKey: string) => Record<string, string>;
 
+/** How one classifier service differs from the defaults when its requests are sent. */
+export interface ClassifierServiceRules {
+	/** HTTP statuses that fail at once although the default policy would retry them. */
+	noRetryStatuses?: readonly number[];
+	/** Headers that carry the API key; a bearer token when unset. */
+	authHeaders?: ClassifierAuthHeaders;
+}
+
 const bearerAuth: ClassifierAuthHeaders = (apiKey) => ({ authorization: `Bearer ${apiKey}` });
 
 function requestHeaders(
@@ -86,8 +94,7 @@ export async function postClassifierRequest(
 	model: ClassifierModel<ClassifierApi>,
 	body: unknown,
 	options: ClassifierOptions | undefined,
-	noRetryStatuses?: readonly number[],
-	authHeaders?: ClassifierAuthHeaders,
+	service: ClassifierServiceRules = {},
 ): Promise<unknown> {
 	if (!options?.apiKey) throw new Error(`No API key for provider: ${model.provider}`);
 	const apiKey = options.apiKey;
@@ -106,7 +113,7 @@ export async function postClassifierRequest(
 			try {
 				const next = await requestFetch(url, {
 					method: "POST",
-					headers: requestHeaders(model, apiKey, options.headers, options.identity, authHeaders),
+					headers: requestHeaders(model, apiKey, options.headers, options.identity, service.authHeaders),
 					body: JSON.stringify(payload),
 					signal,
 				});
@@ -135,7 +142,7 @@ export async function postClassifierRequest(
 			maxRetries: options.maxRetries ?? 2,
 			maxRetryDelayMs: options.maxRetryDelayMs,
 			signal: options.signal,
-			noRetryStatuses,
+			noRetryStatuses: service.noRetryStatuses,
 		},
 		retryTransport,
 	);

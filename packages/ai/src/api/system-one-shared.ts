@@ -66,17 +66,18 @@ export interface SystemOneTransport {
 	api: ClassifierApi;
 	/** Service name used in error messages. */
 	label: string;
-	/** Compatibility settings for models that do not set them in `compat`. */
-	detectCompat(model: ClassifierModel<ClassifierApi>): ResolvedSystemOneCompat;
+	/**
+	 * Compatibility settings for models that do not set them in `compat`. A transport for a service
+	 * that takes images in a form of its own leaves this out and places them in `payload`.
+	 */
+	detectCompat?(model: ClassifierModel<ClassifierApi>): ResolvedSystemOneCompat;
 	/** Absolute request URL. */
 	url(model: ClassifierModel<ClassifierApi>): URL;
 	/**
-	 * Wraps the System One request in the service's request envelope. A transport that sets
-	 * `ownsImages` receives the context images here and places them itself.
+	 * Wraps the System One request in the service's request envelope. A transport without
+	 * `detectCompat` receives the context images here and places them itself.
 	 */
 	payload(model: ClassifierModel<ClassifierApi>, request: SystemOneWireRequest, images?: ImageContent[]): unknown;
-	/** True when `payload` places images itself instead of using a System One `imageInput` form. */
-	ownsImages?: boolean;
 	/** Headers that carry the API key; a bearer token when unset. */
 	authHeaders?: ClassifierAuthHeaders;
 	/** Extracts the System One output, including answers and usage. */
@@ -251,7 +252,7 @@ export async function classifySystemOne(
 		if (context.images?.length && !model.input.includes("image")) {
 			throw new Error(`${transport.label} does not support image input for ${model.id}`);
 		}
-		if (context.images?.length && !transport.ownsImages) {
+		if (context.images?.length && transport.detectCompat) {
 			const detected = transport.detectCompat(model);
 			addImages(transport.label, model, model.compat?.imageInput ?? detected.imageInput, context.images, request);
 			if (model.compat?.sendImageOptInHeader ?? detected.sendImageOptInHeader) {
@@ -262,10 +263,9 @@ export async function classifySystemOne(
 			transport.label,
 			transport.url(model),
 			model,
-			transport.payload(model, request, transport.ownsImages ? context.images : undefined),
+			transport.payload(model, request, transport.detectCompat ? undefined : context.images),
 			requestOptions,
-			undefined,
-			transport.authHeaders,
+			{ authHeaders: transport.authHeaders },
 		);
 		const result = transport.output(body);
 		// Malformed answers may still be billed, so retain usage before parsing them.

@@ -56,9 +56,7 @@ function tokens(value: unknown): number | undefined {
 const transport: SystemOneTransport = {
 	api: "google-decisions",
 	label: LABEL,
-	detectCompat: () => ({ imageInput: "images", sendImageOptInHeader: false }),
 	url: (model) => new URL("decisions", `${model.baseUrl.replace(/\/+$/u, "")}/`),
-	ownsImages: true,
 	authHeaders: (apiKey) => ({ "x-goog-api-key": apiKey }),
 	payload: (model, request, images) => ({
 		model: model.id,
