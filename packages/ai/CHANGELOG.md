@@ -6,7 +6,7 @@ This package is Atomic's fork of `@earendil-works/pi-ai`, published as `@bastani
 
 ### Added
 
-- Added the `google-decisions` classifier provider with Gemini Decision 1 (`google-decisions/gemini-decision-1`) on the [Gemini Decisions API](https://aistudio.google.com/docs/decisions-api). It speaks System One's question and answer shapes, so it runs as a System One transport; it takes `GEMINI_API_KEY` or a key saved for `google`, sends it in `x-goog-api-key`, and accepts text and images.
+- Added the `google-decisions` classifier provider with Gemini Decision 1 (`google-decisions/gemini-decision-1`) on the [Gemini Decisions API](https://aistudio.google.com/docs/decisions-api). It reuses the API key saved for `google`, then `GEMINI_API_KEY`, so a key already used for Gemini chat models also works for a classifier. It accepts text and images.
 
 ## [0.10.11] - 2026-11-27
 
