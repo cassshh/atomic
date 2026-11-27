@@ -7,21 +7,23 @@ import type {
 	ImageContent,
 } from "../types.ts";
 import { isRecord } from "./classifier-shared.ts";
-import { classifySystemOne, type SystemOneTransport } from "./system-one-shared.ts";
+import { base64Data, classifySystemOne, type SystemOneTransport } from "./system-one-shared.ts";
 
 const LABEL = "Gemini Decisions";
 
-/** Gemini's yes/no criteria name their descriptions; System One's are `true` and `false`. */
+/**
+ * Gemini's yes/no criteria name their descriptions; System One's are `true` and `false`. Criteria
+ * are optional for a yes/no question, so a question that describes neither answer sends none.
+ */
 function wireQuestion(question: unknown): unknown {
 	if (!isRecord(question) || question.type !== "noul" || !isRecord(question.criteria)) return question;
-	const { true: yes, false: no } = question.criteria;
-	return {
-		...question,
-		criteria: {
-			...(typeof yes === "string" && yes ? { true_description: yes } : {}),
-			...(typeof no === "string" && no ? { false_description: no } : {}),
-		},
+	const { criteria, ...rest } = question;
+	const { true: yes, false: no } = criteria;
+	const described = {
+		...(typeof yes === "string" && yes ? { true_description: yes } : {}),
+		...(typeof no === "string" && no ? { false_description: no } : {}),
 	};
+	return Object.keys(described).length > 0 ? { ...rest, criteria: described } : rest;
 }
 
 /** The shared input: the state as text, followed by any images as content blocks. */
@@ -32,7 +34,7 @@ function wireInput(state: unknown, images: ImageContent[] | undefined): unknown 
 		{ type: "text", text },
 		...images.map((image) => ({
 			type: "image",
-			data: image.data.replace(/^data:[^,]*,/u, ""),
+			data: base64Data(image),
 			mime_type: image.mimeType,
 		})),
 	];
@@ -79,14 +81,17 @@ const transport: SystemOneTransport = {
 /** Gemini's rule for a question ID. */
 const QUESTION_ID = /^[A-Za-z0-9_-]{1,64}$/u;
 
-/** Gemini's rule for a choice option key: 1 to 128 characters, at most 512 bytes, no edge spaces or controls. */
+/**
+ * Gemini's rule for a choice option key: 1 to 128 characters, at most 512 bytes, no edge spaces, and
+ * no control characters or spaces other than the ASCII space anywhere.
+ */
 function validOption(key: string): boolean {
 	return (
 		key.length >= 1 &&
 		key.length <= 128 &&
 		new TextEncoder().encode(key).length <= 512 &&
 		key === key.trim() &&
-		!/\p{Cc}/u.test(key)
+		!/\p{Cc}|[^\S ]/u.test(key)
 	);
 }
 
@@ -98,12 +103,13 @@ function standIn(prefix: string, index: number): string {
 /**
  * Questions with every ID and option key Gemini accepts, and the way back to the caller's names. A
  * schema property such as `review.status` becomes a question ID, so names Gemini refuses are sent
- * as stand-ins and the answers are returned under the caller's own names.
+ * as stand-ins, and the answers and any error are returned under the caller's own names.
  */
 function wireNames(questions: Record<string, ClassifierQuestion>) {
 	const ids = Object.keys(questions);
 	const renameIds = ids.some((id) => !QUESTION_ID.test(id));
 	const wireId = new Map(ids.map((id, index) => [id, renameIds ? standIn("q", index) : id]));
+	/** Per question with renamed options: the option each stand-in stands for. */
 	const options = new Map<string, Map<string, string>>();
 	const wire: Array<[string, ClassifierQuestion]> = [];
 	for (const [id, question] of Object.entries(questions)) {
@@ -111,15 +117,14 @@ function wireNames(questions: Record<string, ClassifierQuestion>) {
 		if (question.type === "choice") {
 			const keys = Object.keys(question.criteria);
 			if (keys.some((key) => !validOption(key))) {
-				const names = new Map(keys.map((key, index) => [key, standIn("o", index)]));
-				options.set(id, names);
+				options.set(id, new Map(keys.map((key, index) => [standIn("o", index), key])));
 				sent = {
 					...question,
 					// A stand-in carries its option's own name, so a label-only option keeps its meaning.
 					criteria: Object.fromEntries(
-						keys.map((key) => {
+						keys.map((key, index) => {
 							const description = question.criteria[key]!;
-							return [names.get(key)!, description ? `${key.trim()}: ${description}` : key.trim()];
+							return [standIn("o", index), description ? `${key.trim()}: ${description}` : key.trim()];
 						}),
 					),
 				};
@@ -135,9 +140,8 @@ function wireNames(questions: Record<string, ClassifierQuestion>) {
 				const name = wireId.get(id)!;
 				const answer = Object.hasOwn(answers, name) ? answers[name] : undefined;
 				if (!answer) return [];
-				const names = options.get(id);
-				if (answer.type !== "choice" || !names) return [[id, answer]];
-				const back = new Map([...names].map(([key, name]) => [name, key]));
+				const back = options.get(id);
+				if (answer.type !== "choice" || !back) return [[id, answer]];
 				return [
 					[
 						id,
@@ -152,8 +156,20 @@ function wireNames(questions: Record<string, ClassifierQuestion>) {
 				];
 			}),
 		);
+	// Wire IDs are free of pattern syntax: each is a stand-in or matches QUESTION_ID.
+	const sentIds = new Map(ids.map((id) => [wireId.get(id)!, id]));
+	const sentName = new RegExp(`(?<![\\w-])(${[...sentIds.keys()].join("|")})(?:\\.(o\\d{3,}))?(?![\\w-])`, "gu");
+	/** An error message with the stand-ins it names, as `q000` or `q000.o001`, put back. */
+	const describe = (message: string): string =>
+		message.replace(sentName, (match: string, name: string, option: string | undefined) => {
+			const id = sentIds.get(name)!;
+			const key = option === undefined ? undefined : options.get(id)?.get(option);
+			if (key !== undefined) return `${id}.${key}`;
+			if (!renameIds) return match;
+			return option === undefined ? id : `${id}.${option}`;
+		});
 	// Built from entries so an ID such as `__proto__` stays a question instead of setting the prototype.
-	return { renamed, wire: Object.fromEntries(wire) as Record<string, ClassifierQuestion>, restore };
+	return { renamed, wire: Object.fromEntries(wire) as Record<string, ClassifierQuestion>, restore, describe };
 }
 
 /** Gemini Decisions classification with public `bool` values mapped to wire-level `noul`. */
@@ -162,5 +178,9 @@ export const classify: ClassifierFunction<ClassifierOptions> = async (model, con
 	if (!names.renamed) return classifySystemOne(transport, model, context, options);
 	const sent: ClassifierContext = { ...context, questions: names.wire };
 	const result = await classifySystemOne(transport, model, sent, options);
-	return { ...result, answers: names.restore(result.answers) };
+	return {
+		...result,
+		answers: names.restore(result.answers),
+		...(result.errorMessage === undefined ? {} : { errorMessage: names.describe(result.errorMessage) }),
+	};
 };

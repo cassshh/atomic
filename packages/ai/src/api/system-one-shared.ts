@@ -93,7 +93,8 @@ const DATA_URL_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
 /** Clef accepts at most this many images per request. */
 const MAX_DATA_URL_IMAGES = 4;
 
-function base64Data(image: ImageContent): string {
+/** The image's base64 payload, without a `data:` URL prefix. */
+export function base64Data(image: ImageContent): string {
 	return image.data.replace(/^data:[^,]*,/u, "");
 }
 
