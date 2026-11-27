@@ -1,8 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
+import assert from "node:assert/strict";
+import { describe, it, vi } from "vitest";
 import { classify } from "../src/api/google-decisions.ts";
-import { InMemoryCredentialStore } from "../src/auth/credential-store.ts";
-import { builtinModels } from "../src/providers/all.js";
-import type { ClassifierContext, ClassifierModel, ImageContent, KnownProvider } from "../src/types.js";
+import type { ClassifierContext, ClassifierModel, ImageContent } from "../src/types.js";
 
 const png: ImageContent = { type: "image", data: "data:image/png;base64,iVBORw0KGgo=", mimeType: "image/png" };
 
@@ -92,13 +91,13 @@ describe("Gemini Decisions", () => {
 
 		const result = await classify(model, context, { apiKey: "secret", fetch });
 
-		expect(result.stopReason).toBe("stop");
-		expect(requests).toHaveLength(1);
+		assert.equal(result.stopReason, "stop");
+		assert.equal(requests.length, 1);
 		const [request] = requests;
-		expect(request?.url).toBe("https://generativelanguage.googleapis.com/v1beta/decisions");
-		expect(request?.headers.get("x-goog-api-key")).toBe("secret");
-		expect(request?.headers.get("authorization")).toBeNull();
-		expect(request?.body).toEqual({
+		assert.equal(request?.url, "https://generativelanguage.googleapis.com/v1beta/decisions");
+		assert.equal(request?.headers.get("x-goog-api-key"), "secret");
+		assert.equal(request?.headers.get("authorization"), null);
+		assert.deepEqual(request?.body, {
 			model: "gemini-decision-1",
 			input: JSON.stringify(context.state),
 			questions: {
@@ -126,7 +125,7 @@ describe("Gemini Decisions", () => {
 
 		const result = await classify(model, context, { apiKey: "secret", fetch });
 
-		expect(result.answers).toEqual({
+		assert.deepEqual(result.answers, {
 			category: {
 				type: "choice",
 				choice: "success",
@@ -136,8 +135,11 @@ describe("Gemini Decisions", () => {
 			satisfaction: { type: "score", score: 1.8, confidence: 0.85 },
 			approved: { type: "bool", probability: 0.95 },
 		});
-		expect(result.usage).toMatchObject({ input: 120, output: 0, totalTokens: 120 });
-		expect(result.usage?.cost.total).toBeCloseTo(0.000012);
+		assert.equal(result.usage?.input, 120);
+		assert.equal(result.usage?.output, 0);
+		assert.equal(result.usage?.totalTokens, 120);
+		// 120 input tokens at $0.10 per 1M.
+		assert.equal(result.usage?.cost.total.toFixed(9), "0.000012000");
 	});
 
 	it("sends a string state as is and no criteria for a yes/no question that describes neither answer", async () => {
@@ -154,9 +156,9 @@ describe("Gemini Decisions", () => {
 			{ apiKey: "secret", fetch },
 		);
 
-		expect(result.stopReason).toBe("stop");
-		expect(requests[0]?.body.input).toBe("Order arrived with a cracked lid.");
-		expect(requests[0]?.body.questions).toEqual({
+		assert.equal(result.stopReason, "stop");
+		assert.equal(requests[0]?.body.input, "Order arrived with a cracked lid.");
+		assert.deepEqual(requests[0]?.body.questions, {
 			done: { type: "noul", instructions: "Is it damaged?" },
 		});
 	});
@@ -166,11 +168,11 @@ describe("Gemini Decisions", () => {
 
 		await classify(model, { ...context, images: [png] }, { apiKey: "secret", fetch });
 
-		expect(requests[0]?.body.input).toEqual([
+		assert.deepEqual(requests[0]?.body.input, [
 			{ type: "text", text: JSON.stringify(context.state) },
 			{ type: "image", data: "iVBORw0KGgo=", mime_type: "image/png" },
 		]);
-		expect(requests[0]?.headers.get("typesafe-danger-zone-images")).toBeNull();
+		assert.equal(requests[0]?.headers.get("typesafe-danger-zone-images"), null);
 	});
 
 	it("reports a safety refusal as an error with its status", async () => {
@@ -180,9 +182,9 @@ describe("Gemini Decisions", () => {
 
 		const result = await classify(model, context, { apiKey: "secret", fetch, maxRetries: 0 });
 
-		expect(result.stopReason).toBe("error");
-		expect(result.answers).toEqual({});
-		expect(result.errorMessage).toContain("400");
+		assert.equal(result.stopReason, "error");
+		assert.deepEqual(result.answers, {});
+		assert.ok(result.errorMessage?.includes("400"), result.errorMessage);
 	});
 
 	it("rejects an answer for a choice the question does not offer", async () => {
@@ -192,7 +194,7 @@ describe("Gemini Decisions", () => {
 
 		const result = await classify(model, context, { apiKey: "secret", fetch });
 
-		expect(result.stopReason).toBe("error");
+		assert.equal(result.stopReason, "error");
 	});
 
 	it("sends names Gemini refuses as stand-ins and answers under the caller's names", async () => {
@@ -227,7 +229,7 @@ describe("Gemini Decisions", () => {
 			{ apiKey: "secret", fetch },
 		);
 
-		expect(requests[0]?.body.questions).toEqual({
+		assert.deepEqual(requests[0]?.body.questions, {
 			q000: {
 				type: "choice",
 				instructions: "Status",
@@ -235,8 +237,8 @@ describe("Gemini Decisions", () => {
 			},
 			q001: { type: "noul", instructions: "Merged?" },
 		});
-		expect(result.stopReason).toBe("stop");
-		expect(result.answers).toEqual({
+		assert.equal(result.stopReason, "stop");
+		assert.deepEqual(result.answers, {
 			"review.status": {
 				type: "choice",
 				choice: "approved",
@@ -265,15 +267,16 @@ describe("Gemini Decisions", () => {
 		const result = await classify(model, { state: { text: "x" }, questions }, { apiKey: "secret", fetch });
 
 		const sent = requests[0]?.body.questions as Record<string, unknown>;
-		expect(Object.keys(sent)).toEqual(["__proto__", "status"]);
-		expect(sent.status).toEqual({
+		assert.deepEqual(Object.keys(sent), ["__proto__", "status"]);
+		assert.deepEqual(sent.status, {
 			type: "choice",
 			instructions: "Status",
 			criteria: { o000: "open", o001: "closed" },
 		});
-		expect(result.stopReason).toBe("stop");
-		expect(Object.keys(result.answers)).toEqual(["__proto__", "status"]);
-		expect(result.answers.status).toMatchObject({ choice: " open" });
+		assert.equal(result.stopReason, "stop");
+		assert.deepEqual(Object.keys(result.answers), ["__proto__", "status"]);
+		const status = result.answers.status;
+		assert.equal(status?.type === "choice" ? status.choice : undefined, " open");
 	});
 
 	it("answers nothing for a renamed request that failed, whatever its question IDs", async () => {
@@ -289,8 +292,8 @@ describe("Gemini Decisions", () => {
 			{ apiKey: "secret", fetch, maxRetries: 0 },
 		);
 
-		expect(result.stopReason).toBe("error");
-		expect(Object.keys(result.answers)).toEqual([]);
+		assert.equal(result.stopReason, "error");
+		assert.deepEqual(Object.keys(result.answers), []);
 	});
 
 	it("sends one yes/no description when only one is given", async () => {
@@ -307,7 +310,7 @@ describe("Gemini Decisions", () => {
 			{ apiKey: "secret", fetch },
 		);
 
-		expect(requests[0]?.body.questions).toEqual({
+		assert.deepEqual(requests[0]?.body.questions, {
 			done: { type: "noul", instructions: "Damaged?", criteria: { true_description: "Broken" } },
 		});
 	});
@@ -332,10 +335,11 @@ describe("Gemini Decisions", () => {
 			{ apiKey: "secret", fetch },
 		);
 
-		expect(requests[0]?.body.questions).toMatchObject({
-			size: { criteria: { o000: "small", o001: "extra\u00a0large" } },
+		assert.deepEqual(requests[0]?.body.questions, {
+			size: { type: "choice", instructions: "Size", criteria: { o000: "small", o001: "extra\u00a0large" } },
 		});
-		expect(result.answers.size).toMatchObject({ choice: "extra\u00a0large" });
+		const size = result.answers.size;
+		assert.equal(size?.type === "choice" ? size.choice : undefined, "extra\u00a0large");
 	});
 
 	it("names the caller's questions and options in errors about stand-ins", async () => {
@@ -355,9 +359,9 @@ describe("Gemini Decisions", () => {
 		const outOfRange = await classify(model, { state, questions }, { apiKey: "secret", fetch: invalid.fetch });
 		const rejected = await classify(model, { state, questions }, { apiKey: "secret", fetch: refused.fetch });
 
-		expect(outOfRange.errorMessage).toContain("review.status. pending");
-		expect(outOfRange.errorMessage).not.toMatch(/q000|o000/u);
-		expect(rejected.errorMessage).toContain("questions.review.merged is too long");
+		assert.ok(outOfRange.errorMessage?.includes("review.status. pending"), outOfRange.errorMessage);
+		assert.doesNotMatch(outOfRange.errorMessage ?? "", /q000|o000/u);
+		assert.ok(rejected.errorMessage?.includes("questions.review.merged is too long"), rejected.errorMessage);
 	});
 
 	it("names a missing renamed question by the caller's ID", async () => {
@@ -374,8 +378,8 @@ describe("Gemini Decisions", () => {
 			{ apiKey: "secret", fetch },
 		);
 
-		expect(result.stopReason).toBe("error");
-		expect(result.errorMessage).toContain("did not return an answer for review.merged");
+		assert.equal(result.stopReason, "error");
+		assert.ok(result.errorMessage?.includes("did not return an answer for review.merged"), result.errorMessage);
 	});
 
 	it("sends names Gemini accepts unchanged", async () => {
@@ -383,54 +387,6 @@ describe("Gemini Decisions", () => {
 
 		await classify(model, context, { apiKey: "secret", fetch });
 
-		expect(Object.keys(requests[0]?.body.questions as object)).toEqual(["category", "satisfaction", "approved"]);
-	});
-
-	it("is a built-in classifier keyed by GEMINI_API_KEY", async () => {
-		const provider: KnownProvider = "google-decisions";
-		expect(provider).toBe("google-decisions");
-		const models = builtinModels({
-			authContext: {
-				env: async (name) => (name === "GEMINI_API_KEY" ? "gemini-key" : undefined),
-				fileExists: async () => false,
-			},
-		});
-
-		const builtin = models.getModelOfType("classifier", "google-decisions", "gemini-decision-1");
-		expect(builtin).toMatchObject({ api: "google-decisions", contextWindow: 262144 });
-		expect((await models.getAvailableOfType("classifier", "google-decisions")).map((entry) => entry.id)).toEqual([
-			"gemini-decision-1",
-		]);
-		expect((await models.getAuth("google-decisions"))?.source).toBe("GEMINI_API_KEY");
-	});
-
-	it("uses the key saved for google before GEMINI_API_KEY", async () => {
-		const credentials = new InMemoryCredentialStore();
-		await credentials.modify("google", async () => ({ type: "api_key", key: "saved-key" }));
-		const models = builtinModels({
-			credentials,
-			authContext: {
-				env: async (name) => (name === "GEMINI_API_KEY" ? "env-key" : undefined),
-				fileExists: async () => false,
-			},
-		});
-
-		expect((await models.getAuth("google-decisions"))?.auth.apiKey).toBe("saved-key");
-		expect((await models.checkAuth("google-decisions"))?.type).toBe("api_key");
-		expect((await models.getAvailableOfType("classifier", "google-decisions")).map((entry) => entry.id)).toEqual([
-			"gemini-decision-1",
-		]);
-	});
-
-	it("has no login of its own and rejects login attempts", async () => {
-		const models = builtinModels();
-		const provider = models.getProvider("google-decisions");
-
-		expect(provider?.auth.apiKey).toBeDefined();
-		expect(provider?.auth.apiKey?.login).toBeUndefined();
-		expect(provider?.auth.oauth).toBeUndefined();
-		await expect(
-			models.login("google-decisions", "api_key", { prompt: async () => "typed-key", notify: () => {} }),
-		).rejects.toThrow("does not support api_key login");
+		assert.deepEqual(Object.keys(requests[0]?.body.questions as object), ["category", "satisfaction", "approved"]);
 	});
 });

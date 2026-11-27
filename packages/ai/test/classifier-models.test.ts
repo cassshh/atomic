@@ -4,7 +4,15 @@ import { InMemoryCredentialStore } from "../src/auth/credential-store.ts";
 import type { Credential } from "../src/auth/types.ts";
 import { createModels, createProvider, getModelType } from "../src/models.ts";
 import { builtinModels, getAllBuiltinModels, getBuiltinClassifierModels } from "../src/providers/all.ts";
-import type { Api, ClassifierApi, ClassifierContext, ClassifierModel, ClassifierResult, Model } from "../src/types.ts";
+import type {
+	Api,
+	ClassifierApi,
+	ClassifierContext,
+	ClassifierModel,
+	ClassifierResult,
+	KnownProvider,
+	Model,
+} from "../src/types.ts";
 import { AssistantMessageEventStream } from "../src/utils/event-stream.ts";
 
 function classifierModel(provider: string, id: string): ClassifierModel<ClassifierApi> {
@@ -231,6 +239,65 @@ describe("Models with classifier models", () => {
 			}),
 			/does not support api_key login/,
 		);
+	});
+
+	describe("Google Decisions", () => {
+		const env = (key: string) => ({
+			env: async (name: string) => (name === "GEMINI_API_KEY" ? key : undefined),
+			fileExists: async () => false,
+		});
+
+		async function availableIds(models: ReturnType<typeof builtinModels>): Promise<string[]> {
+			return (await models.getAvailableOfType("classifier", "google-decisions")).map((model) => model.id);
+		}
+
+		it("routes Gemini Decision 1 through the Gemini Decisions API, keyed by GEMINI_API_KEY", async () => {
+			const provider: KnownProvider = "google-decisions";
+			const models = builtinModels({ authContext: env("gemini-key") });
+
+			const gemini = models.getModelOfType("classifier", provider, "gemini-decision-1");
+			assert(gemini);
+			assert.equal(gemini.api, "google-decisions");
+			assert.equal(gemini.name, "Gemini Decision 1");
+			assert.deepEqual(gemini.input, ["text", "image"]);
+			assert.equal(gemini.contextWindow, 262144);
+			assert.equal(models.getModel(provider, "gemini-decision-1"), undefined);
+			assert.deepEqual(await availableIds(models), ["gemini-decision-1"]);
+			assert.equal((await models.getAuth(provider))?.source, "GEMINI_API_KEY");
+		});
+
+		it("prefers the API key stored for google over GEMINI_API_KEY", async () => {
+			const credentials = new InMemoryCredentialStore();
+			await credentials.modify("google", async () => ({ type: "api_key", key: "saved-key" }));
+			const models = builtinModels({ credentials, authContext: env("env-key") });
+
+			assert.equal((await models.getAuth("google-decisions"))?.auth.apiKey, "saved-key");
+			assert.equal((await models.checkAuth("google-decisions"))?.type, "api_key");
+			assert.deepEqual(await availableIds(models), ["gemini-decision-1"]);
+		});
+
+		it("is unavailable without a Gemini API key", async () => {
+			const models = builtinModels({
+				authContext: { env: async () => undefined, fileExists: async () => false },
+			});
+
+			assert.deepEqual(await availableIds(models), []);
+		});
+
+		it("has no login of its own and rejects login attempts", async () => {
+			const models = builtinModels();
+			const apiKey = models.getProvider("google-decisions")?.auth.apiKey;
+			assert(apiKey);
+			assert.equal(apiKey.login, undefined);
+			assert.equal(models.getProvider("google-decisions")?.auth.oauth, undefined);
+			await assert.rejects(
+				models.login("google-decisions", "api_key", {
+					prompt: async () => "typed-key",
+					notify: () => {},
+				}),
+				/does not support api_key login/,
+			);
+		});
 	});
 
 	describe("OpenAI Decisions shared credential", () => {
